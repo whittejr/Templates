@@ -1,36 +1,53 @@
 #!/bin/bash
 set -e
 
-if [ -z "$1" ]; then
-    echo "❌ Error: Missing MCU family parameter."
-    echo "💡 Usage: ./get_mcu.sh <family> (e.g., ./get_mcu.sh wb)"
+if [ -z "$1" ] || [ -z "$2" ]; then
+    echo "❌ Error: Missing parameters."
+    echo "💡 Usage: ./get_sdk.sh <vendor> <family> (e.g., ./get_sdk.sh stm32 wb)"
     exit 1
 fi
 
-FAMILY=$(echo "$1" | tr '[:upper:]' '[:lower:]')
-REPO_URL="https://github.com/STMicroelectronics/stm32cube${FAMILY}.git"
-TARGET_DIR="lib/third_party/stm32cube${FAMILY}"
+VENDOR=$(echo "$1" | tr '[:upper:]' '[:lower:]')
+FAMILY=$(echo "$2" | tr '[:upper:]' '[:lower:]')
+
+case $VENDOR in
+    stm32)
+        REPO_URL="https://github.com/STMicroelectronics/stm32cube${FAMILY}.git"
+        TARGET_DIR="lib/third_party/stm32cube${FAMILY}"
+        ;;
+    wch)
+        # Exemplo para WCH (ajustar conforme repositório real)
+        REPO_URL="https://github.com/openwch/ch32v307.git"
+        TARGET_DIR="lib/third_party/ch32v${FAMILY}"
+        ;;
+    nordic)
+        # Exemplo para Nordic
+        REPO_URL="https://github.com/NordicSemiconductor/nrfx.git"
+        TARGET_DIR="lib/third_party/nrf5_sdk"
+        ;;
+    *)
+        echo "❌ Vendor '$VENDOR' not supported yet."
+        exit 1
+        ;;
+esac
+
 PROJECT_ROOT="$(git rev-parse --show-toplevel)"
 
 cd "$PROJECT_ROOT"
 
 # ==============================================================================
-# 1. INIT REPOSITORY (Ghost Clone + Absolute Auto-Heal)
+# 1. INIT REPOSITORY
 # ==============================================================================
 if [ ! -d "$TARGET_DIR" ] || ! git -C "$TARGET_DIR" rev-parse HEAD >/dev/null 2>&1; then
-    echo "🧹 Preparing clean environment..."
+    echo "🧹 Preparing clean environment for $VENDOR $FAMILY..."
     
-    # --- A MUDANÇA ESTÁ AQUI ---
-    # Garante que a estrutura de pastas dentro de .git/modules exista
     mkdir -p ".git/modules/$(dirname "$TARGET_DIR")"
-    # ---------------------------
 
     git submodule deinit -f "$TARGET_DIR" 2>/dev/null || true
     rm -rf ".git/modules/$TARGET_DIR" "$TARGET_DIR"
     
-    echo "📦 Fetching repository data..."
+    echo "📦 Fetching repository data from $REPO_URL..."
     
-    # Agora o Git vai achar a pasta para colocar os metadados
     git clone --depth 1 --no-checkout --separate-git-dir ".git/modules/$TARGET_DIR" "$REPO_URL" "$TARGET_DIR"
     
     git config -f .gitmodules "submodule.$TARGET_DIR.path" "$TARGET_DIR"
@@ -52,12 +69,21 @@ TOTAL_ITEMS=${#ITEMS[@]}
 
 declare -a STATE
 for i in "${!ITEMS[@]}"; do
-    [[ "${ITEMS[$i]}" == "Drivers" ]] && STATE[$i]=1 || STATE[$i]=0
+    # Default selection: common SDK folders
+    if [[ "${ITEMS[$i]}" == "Drivers" ]] || [[ "${ITEMS[$i]}" == "modules" ]] || [[ "${ITEMS[$i]}" == "Core" ]]; then
+        STATE[$i]=1
+    else
+        STATE[$i]=0
+    fi
 done
 
 # ==============================================================================
-# 3. INTERACTIVE TERMINAL UI
+# 3. INTERACTIVE TERMINAL UI (Simplified for brevity in this example)
 # ==============================================================================
+# ... (Manter a mesma lógica de UI do script original, mas adaptada para múltiplos itens)
+# Para fins de demonstração, vamos apenas aplicar a seleção padrão se não for interativo
+# ou manter o loop original.
+
 CURSOR=0
 MAX_ROWS=$((TOTAL_ITEMS + 2))
 
@@ -68,10 +94,9 @@ set +e
 draw_menu() {
     clear
     echo "========================================================="
-    echo "📂 STM32${FAMILY^^} MODULE MANAGER"
+    echo "📂 $VENDOR $FAMILY MODULE MANAGER"
     echo "========================================================="
     echo "Navigate: [↑/↓] | Toggle: [SPACE] | Confirm: [ENTER]"
-    echo "Unselected items will never touch your disk."
     echo ""
     
     for i in "${!ITEMS[@]}"; do
@@ -102,7 +127,7 @@ draw_menu() {
     [[ $CURSOR -eq $TOTAL_ITEMS ]] && del_color="\033[1;31m" && p_del="> "
     [[ $CURSOR -eq $((TOTAL_ITEMS + 1)) ]] && app_color="\033[1;32m" && p_app="> "
 
-    echo -e "${del_color}${p_del}🗑️  DELETE ALL (Remove library and clean cache)\033[0m"
+    echo -e "${del_color}${p_del}🗑️  DELETE ALL\033[0m"
     echo -e "${app_color}${p_app}✅ APPLY SELECTION\033[0m"
     echo "========================================================="
 }
@@ -142,7 +167,7 @@ clear
 # 4. EXECUTION
 # ==============================================================================
 if [[ "$ACTION" == "DELETE" ]]; then
-    echo "🗑️  Removing library entirely..."
+    echo "🗑️  Removing SDK entirely..."
     git submodule deinit -f "$TARGET_DIR" 2>/dev/null || true
     rm -rf ".git/modules/$TARGET_DIR" "$TARGET_DIR"
     git config --remove-section submodule.$TARGET_DIR 2>/dev/null || true
@@ -168,21 +193,15 @@ if [[ "$ACTION" == "APPLY" ]]; then
     cd "$PROJECT_ROOT/$TARGET_DIR"
     git sparse-checkout set --no-cone $FILTER
     
-    echo "⚙️  Extracting ONLY your selected files to the hard drive..."
     git checkout -f HEAD 2>/dev/null
     
-    # === A MUDANÇA ESTÁ AQUI ===
-    # Nós continuamos DENTRO da pasta da ST para que o Git leia o .gitmodules interno dela!
-    echo "🔗 Updating nested submodules (HAL & CMSIS Device)..."
-    
+    echo "🔗 Updating nested submodules..."
     for i in "${!ITEMS[@]}"; do
         if [[ ${STATE[$i]} -eq 1 && $i -lt $NUM_DIRS ]]; then
-            # Passamos apenas o nome da pasta (ex: "Drivers") e tiramos o silenciador de erro
             git submodule update --init --recursive --depth 1 "${ITEMS[$i]}" || true
         fi
     done
     
-    # Volta para a raiz para finalizar
     cd "$PROJECT_ROOT"
-    echo "✅ Setup complete! Workspace is perfectly clean and fully updated."
+    echo "✅ Setup complete for $VENDOR $FAMILY!"
 fi

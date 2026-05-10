@@ -7,18 +7,25 @@ set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
 set(EXECUTABLE "firmware")
 
+if(NOT DEFINED MCU_VENDOR)
+    set(MCU_VENDOR "stm32")
+    message(STATUS "MCU_VENDOR não definida! Usando default: stm32")
+endif()
+
 if(NOT DEFINED MCU_FAMILY)
     message(FATAL_ERROR "MCU_FAMILY não definida!")
 endif()
 
-include("${CMAKE_CURRENT_SOURCE_DIR}/cmake/mcu/${MCU_FAMILY}.cmake")
+# Inclui a configuração específica do fabricante e chip
+include("${CMAKE_CURRENT_SOURCE_DIR}/cmake/mcu/${MCU_VENDOR}/${MCU_FAMILY}.cmake")
 
 if("${LINKER_SCRIPT}" STREQUAL "")
     message(FATAL_ERROR "ERRO: A variável LINKER_SCRIPT está vazia! Verifique o seu arquivo ${MCU_FAMILY}.cmake.")
 endif()
 
-if("${HAL_SOURCES}" STREQUAL "")
-    message(FATAL_ERROR "ERRO: A variável HAL_SOURCES está vazia! A HAL não será compilada.")
+# Algumas SDKs podem não ter fontes (ex: apenas cabeçalhos para registros)
+if("${SDK_SOURCES}" STREQUAL "")
+    message(WARNING "AVISO: A variável SDK_SOURCES está vazia.")
 endif()
 
 file(GLOB_RECURSE APP_SOURCES CONFIGURE_DEPENDS
@@ -42,14 +49,15 @@ if(APP_INCLUDES)
     list(REMOVE_DUPLICATES APP_INCLUDES)
 endif()
 
-add_executable(${EXECUTABLE} ${APP_SOURCES} ${HAL_SOURCES})
+add_executable(${EXECUTABLE} ${APP_SOURCES} ${SDK_SOURCES})
 
 target_include_directories(${EXECUTABLE} PRIVATE 
     ${APP_INCLUDES}
-    ${HAL_INCLUDES} 
+    ${SDK_INCLUDES} 
 )
 
-target_compile_definitions(${EXECUTABLE} PRIVATE USE_HAL_DRIVER ${TARGET_MCU})
+target_compile_definitions(${EXECUTABLE} PRIVATE ${MCU_DEFINITIONS})
+
 target_compile_options(${EXECUTABLE} PRIVATE 
     -Wall 
     -Wpedantic 

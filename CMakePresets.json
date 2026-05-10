@@ -5,25 +5,57 @@
       "name": "base-toolchain",
       "hidden": true,
       "generator": "Ninja",
-      "toolchainFile": "${sourceDir}/cmake/gcc-arm-none-eabi.cmake",
       "cacheVariables": {
         "CMAKE_EXPORT_COMPILE_COMMANDS": "ON"
       }
     },
     {
-      "name": "chip-base",
+      "name": "stm32-base",
       "hidden": true,
       "inherits": "base-toolchain",
+      "toolchainFile": "${sourceDir}/cmake/toolchains/arm-none-eabi.cmake",
       "cacheVariables": {
+        "MCU_VENDOR": "stm32",
         "MCU_FAMILY": "stm32wb",
-        "TARGET_MCU": "STM32WBXX"
+        "TARGET_MCU": "STM32WB55xx"
       }
     },
     {
-      "name": "chip-debug",
-      "displayName": "Debug",
-      "inherits": "chip-base",
-      "binaryDir": "${sourceDir}/build/debug",
+      "name": "wch-base",
+      "hidden": true,
+      "inherits": "base-toolchain",
+      "toolchainFile": "${sourceDir}/cmake/toolchains/riscv-none-elf.cmake",
+      "cacheVariables": {
+        "MCU_VENDOR": "wch",
+        "MCU_FAMILY": "ch32v30x",
+        "TARGET_MCU": "CH32V30X"
+      }
+    },
+    {
+      "name": "nordic-base",
+      "hidden": true,
+      "inherits": "base-toolchain",
+      "toolchainFile": "${sourceDir}/cmake/toolchains/arm-none-eabi.cmake",
+      "cacheVariables": {
+        "MCU_VENDOR": "nordic",
+        "MCU_FAMILY": "nrf52",
+        "TARGET_MCU": "NRF52840_XXAA"
+      }
+    },
+    {
+      "name": "debug-stm32",
+      "displayName": "STM32 Debug",
+      "inherits": "stm32-base",
+      "binaryDir": "${sourceDir}/build/stm32",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Debug"
+      }
+    },
+    {
+      "name": "debug-wch",
+      "displayName": "WCH Debug",
+      "inherits": "wch-base",
+      "binaryDir": "${sourceDir}/build/wch",
       "cacheVariables": {
         "CMAKE_BUILD_TYPE": "Debug"
       }
@@ -31,8 +63,12 @@
   ],
   "buildPresets": [
     {
-      "name": "chip-debug",
-      "configurePreset": "chip-debug"
+      "name": "debug-stm32",
+      "configurePreset": "debug-stm32"
+    },
+    {
+      "name": "debug-wch",
+      "configurePreset": "debug-wch"
     }
   ]
 }
